@@ -325,7 +325,7 @@ function PipelineBuilderCanvas() {
           >
             <Background />
             <Controls />
-            <MiniMap pannable zoomable />
+            <MiniMap position='top-right' pannable zoomable />
             <Panel position='bottom-right'>
               <TrashDropZone ref={trashRef} active={isOverTrash} />
             </Panel>
