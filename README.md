@@ -13,6 +13,7 @@ https://pankajboruah.github.io/pipeline-flow/
 - Hit **Run** to watch a simulated execution animate through the graph: parallel branches run concurrently, join nodes wait for all parents, conditional nodes only follow their active branch, and failures skip downstream stages
 - Approval stages pause the run until you click Approve or Reject
 - Right-click a connection to delete it
+- Delete a stage from its inspector panel, or drag it onto the trash icon in the bottom-right corner; you'll be asked to confirm if it has connections
 - Load one of three example pipelines (linear, fan-out tests, conditional deploy), or start from a blank canvas
 - Your edited pipeline autosaves to `localStorage` and is restored on refresh
 

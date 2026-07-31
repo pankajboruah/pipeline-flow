@@ -6,6 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { Trash2 } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,7 @@ interface NodeInspectorProps {
   onBranchChange: (nodeId: string, branch: ConditionalBranch) => void;
   onApprove: (nodeId: string) => void;
   onReject: (nodeId: string) => void;
+  onDelete: (nodeId: string) => void;
 }
 
 export function NodeInspector({
@@ -46,6 +48,7 @@ export function NodeInspector({
   onBranchChange,
   onApprove,
   onReject,
+  onDelete,
 }: NodeInspectorProps) {
   const data: PipelineNodeData | undefined = node?.data;
   const config = data?.config;
@@ -144,6 +147,13 @@ export function NodeInspector({
                 </Button>
               </SheetFooter>
             )}
+
+            <div className='mt-auto border-t border-border pt-4'>
+              <Button variant='destructive' className='w-full' onClick={() => onDelete(node.id)}>
+                <Trash2 className='size-4' />
+                Delete stage
+              </Button>
+            </div>
           </div>
         )}
       </SheetContent>

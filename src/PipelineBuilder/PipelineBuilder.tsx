@@ -1,9 +1,16 @@
-import { useCallback, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useCallback,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   addEdge,
   Background,
   Controls,
   MiniMap,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
@@ -18,6 +25,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { TriggerNode } from '@/nodes/TriggerNode';
 import { StageNode } from '@/nodes/StageNode';
 import { ConditionalNode } from '@/nodes/ConditionalNode';
@@ -25,6 +42,7 @@ import { PipelineEdge } from '@/edges/PipelineEdge';
 import { StagePalette, STAGE_DRAG_TYPE } from '@/palette/StagePalette';
 import { NodeInspector } from '@/inspector/NodeInspector';
 import { PipelineToolbar } from './PipelineToolbar';
+import { TrashDropZone } from './TrashDropZone';
 import { usePipelineSimulation } from '@/hooks/usePipelineSimulation';
 import { loadPersistedPipeline, usePersistPipeline } from '@/hooks/useLocalStoragePersistence';
 import { defaultConfigForType, STAGE_LABELS } from './PipelineBuilder.constants';
@@ -36,6 +54,13 @@ import type {
   StageOutcome,
   StageType,
 } from './PipelineBuilder.types';
+
+function getClientPoint(event: MouseEvent | TouchEvent) {
+  if ('clientX' in event) return { x: event.clientX, y: event.clientY };
+
+  const touch = event.touches[0] ?? event.changedTouches[0];
+  return { x: touch.clientX, y: touch.clientY };
+}
 
 const nodeTypes = {
   trigger: TriggerNode,
@@ -58,6 +83,9 @@ function PipelineBuilderCanvas() {
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialPipeline.edges);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [edgeMenu, setEdgeMenu] = useState<{ x: number; y: number; edgeId: string } | null>(null);
+  const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
+  const [isOverTrash, setIsOverTrash] = useState(false);
+  const trashRef = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition } = useReactFlow();
 
   usePersistPipeline(nodes, edges);
@@ -135,6 +163,59 @@ function PipelineBuilderCanvas() {
     [setEdges]
   );
 
+  const deleteNodeImmediately = useCallback(
+    (nodeId: string) => {
+      setNodes((current) => current.filter((node) => node.id !== nodeId));
+      setEdges((current) =>
+        current.filter((edge) => edge.source !== nodeId && edge.target !== nodeId)
+      );
+      setSelectedNodeId((current) => (current === nodeId ? null : current));
+    },
+    [setNodes, setEdges]
+  );
+
+  const requestDeleteNode = useCallback(
+    (nodeId: string) => {
+      const hasConnections = edges.some((edge) => edge.source === nodeId || edge.target === nodeId);
+      if (hasConnections) {
+        setPendingDeleteNodeId(nodeId);
+      } else {
+        deleteNodeImmediately(nodeId);
+      }
+    },
+    [edges, deleteNodeImmediately]
+  );
+
+  const confirmDeleteNode = useCallback(() => {
+    if (pendingDeleteNodeId) deleteNodeImmediately(pendingDeleteNodeId);
+    setPendingDeleteNodeId(null);
+  }, [pendingDeleteNodeId, deleteNodeImmediately]);
+
+  const isPointerOverTrash = useCallback((x: number, y: number) => {
+    const rect = trashRef.current?.getBoundingClientRect();
+    if (!rect) return false;
+
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  }, []);
+
+  const onNodeDrag = useCallback(
+    (event: MouseEvent | TouchEvent) => {
+      const point = getClientPoint(event);
+      setIsOverTrash(isPointerOverTrash(point.x, point.y));
+    },
+    [isPointerOverTrash]
+  );
+
+  const onNodeDragStop = useCallback(
+    (event: MouseEvent | TouchEvent, node: PipelineNode) => {
+      const point = getClientPoint(event);
+      if (isPointerOverTrash(point.x, point.y)) requestDeleteNode(node.id);
+
+      setIsOverTrash(false);
+    },
+    [isPointerOverTrash, requestDeleteNode]
+  );
+
   const updateNodeData = useCallback(
     (nodeId: string, updater: (node: PipelineNode) => PipelineNode) => {
       setNodes((current) => current.map((node) => (node.id === nodeId ? updater(node) : node)));
@@ -205,6 +286,12 @@ function PipelineBuilderCanvas() {
   );
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
+  const pendingDeleteNode = nodes.find((node) => node.id === pendingDeleteNodeId) ?? null;
+  const pendingDeleteConnectionCount = pendingDeleteNodeId
+    ? edges.filter(
+        (edge) => edge.source === pendingDeleteNodeId || edge.target === pendingDeleteNodeId
+      ).length
+    : 0;
 
   return (
     <div className='flex h-screen w-screen flex-col'>
@@ -228,6 +315,8 @@ function PipelineBuilderCanvas() {
             onNodeClick={onNodeClick}
             onPaneClick={onPaneClick}
             onEdgeContextMenu={onEdgeContextMenu}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             defaultEdgeOptions={{ type: 'pipeline' }}
@@ -237,6 +326,9 @@ function PipelineBuilderCanvas() {
             <Background />
             <Controls />
             <MiniMap pannable zoomable />
+            <Panel position='bottom-right'>
+              <TrashDropZone ref={trashRef} active={isOverTrash} />
+            </Panel>
           </ReactFlow>
 
           {edgeMenu && (
@@ -263,8 +355,32 @@ function PipelineBuilderCanvas() {
           onBranchChange={onBranchChange}
           onApprove={approve}
           onReject={reject}
+          onDelete={requestDeleteNode}
         />
       </div>
+
+      <AlertDialog
+        open={pendingDeleteNodeId !== null}
+        onOpenChange={(open) => !open && setPendingDeleteNodeId(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete &quot;{pendingDeleteNode?.data.label}&quot;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This stage has {pendingDeleteConnectionCount}{' '}
+              {pendingDeleteConnectionCount === 1 ? 'connection' : 'connections'}. Deleting it will
+              also remove{' '}
+              {pendingDeleteConnectionCount === 1 ? 'that connection' : 'those connections'}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant='destructive' onClick={confirmDeleteNode}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
