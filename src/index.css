@@ -160,3 +160,17 @@ body {
     stroke-dashoffset: -20;
   }
 }
+
+@keyframes delete-zone-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 color-mix(in oklch, var(--destructive) 55%, transparent),
+      0 0 24px 4px color-mix(in oklch, var(--destructive) 35%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px color-mix(in oklch, var(--destructive) 70%, transparent),
+      0 0 40px 10px color-mix(in oklch, var(--destructive) 55%, transparent);
+  }
+}

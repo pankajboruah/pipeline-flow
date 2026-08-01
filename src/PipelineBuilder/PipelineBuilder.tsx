@@ -10,7 +10,6 @@ import {
   Background,
   Controls,
   MiniMap,
-  Panel,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
@@ -42,7 +41,7 @@ import { PipelineEdge } from '@/edges/PipelineEdge';
 import { StagePalette, STAGE_DRAG_TYPE } from '@/palette/StagePalette';
 import { NodeInspector } from '@/inspector/NodeInspector';
 import { PipelineToolbar } from './PipelineToolbar';
-import { TrashDropZone } from './TrashDropZone';
+import { DeleteDropZone } from './DeleteDropZone';
 import { usePipelineSimulation } from '@/hooks/usePipelineSimulation';
 import { loadPersistedPipeline, usePersistPipeline } from '@/hooks/useLocalStoragePersistence';
 import { defaultConfigForType, STAGE_LABELS } from './PipelineBuilder.constants';
@@ -84,8 +83,9 @@ function PipelineBuilderCanvas() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [edgeMenu, setEdgeMenu] = useState<{ x: number; y: number; edgeId: string } | null>(null);
   const [pendingDeleteNodeId, setPendingDeleteNodeId] = useState<string | null>(null);
-  const [isOverTrash, setIsOverTrash] = useState(false);
-  const trashRef = useRef<HTMLDivElement>(null);
+  const [isDraggingNode, setIsDraggingNode] = useState(false);
+  const [isOverDeleteZone, setIsOverDeleteZone] = useState(false);
+  const deleteZoneRef = useRef<HTMLDivElement>(null);
   const { screenToFlowPosition } = useReactFlow();
 
   usePersistPipeline(nodes, edges);
@@ -191,29 +191,39 @@ function PipelineBuilderCanvas() {
     setPendingDeleteNodeId(null);
   }, [pendingDeleteNodeId, deleteNodeImmediately]);
 
-  const isPointerOverTrash = useCallback((x: number, y: number) => {
-    const rect = trashRef.current?.getBoundingClientRect();
-    if (!rect) return false;
+  const isPointerOverRect = useCallback(
+    (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
+      const rect = ref.current?.getBoundingClientRect();
+      if (!rect) return false;
 
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    },
+    []
+  );
+
+  const onNodeDragStart = useCallback(() => {
+    setIsDraggingNode(true);
   }, []);
 
   const onNodeDrag = useCallback(
     (event: MouseEvent | TouchEvent) => {
       const point = getClientPoint(event);
-      setIsOverTrash(isPointerOverTrash(point.x, point.y));
+      setIsOverDeleteZone(isPointerOverRect(deleteZoneRef, point.x, point.y));
     },
-    [isPointerOverTrash]
+    [isPointerOverRect]
   );
 
   const onNodeDragStop = useCallback(
     (event: MouseEvent | TouchEvent, node: PipelineNode) => {
       const point = getClientPoint(event);
-      if (isPointerOverTrash(point.x, point.y)) requestDeleteNode(node.id);
+      if (isPointerOverRect(deleteZoneRef, point.x, point.y)) {
+        requestDeleteNode(node.id);
+      }
 
-      setIsOverTrash(false);
+      setIsDraggingNode(false);
+      setIsOverDeleteZone(false);
     },
-    [isPointerOverTrash, requestDeleteNode]
+    [isPointerOverRect, requestDeleteNode]
   );
 
   const updateNodeData = useCallback(
@@ -315,6 +325,7 @@ function PipelineBuilderCanvas() {
             onNodeClick={onNodeClick}
             onPaneClick={onPaneClick}
             onEdgeContextMenu={onEdgeContextMenu}
+            onNodeDragStart={onNodeDragStart}
             onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
             nodeTypes={nodeTypes}
@@ -326,9 +337,11 @@ function PipelineBuilderCanvas() {
             <Background />
             <Controls />
             <MiniMap position='top-right' pannable zoomable />
-            <Panel position='bottom-right'>
-              <TrashDropZone ref={trashRef} active={isOverTrash} />
-            </Panel>
+            <DeleteDropZone
+              ref={deleteZoneRef}
+              visible={isDraggingNode}
+              active={isOverDeleteZone}
+            />
           </ReactFlow>
 
           {edgeMenu && (
